@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI VN Engine - Secure Edition</title>
+    <style>
+        :root {
+            --primary: #ff7eb3;
+            --secondary: #7afcff;
+            --dark: #0f0f0f;
+            --glass: rgba(30, 30, 30, 0.95);
+            --border: 1px solid rgba(255,255,255,0.2);
+            --text-size: 1.2rem;
+        }
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--dark); color: white; overflow: hidden; touch-action: manipulation; }
+        
+        /* UTILIDADES */
+        .hidden { display: none !important; }
+        .screen { width: 100vw; height: 100vh; display: flex; flex-direction: column; overflow-y: auto; position: relative; }
+        
+        .btn { background: var(--primary); border: none; padding: 10px 20px; color: white; font-weight: bold; cursor: pointer; border-radius: 8px; margin: 5px; transition: 0.2s; }
+        .btn:active { transform: scale(0.95); }
+        .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+        .btn-sec { background: #444; border: var(--border); }
+        .btn-edit { background: #ffaa00; color: black; }
+        .btn-hist { background: var(--secondary); color: black; }
+        
+        .input-group { margin-bottom: 15px; background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px; border: var(--border); }
+        input, select, textarea { width: 100%; padding: 10px; margin-top: 5px; background: #222; border: 1px solid #444; color: white; border-radius: 6px; box-sizing: border-box; }
+        input[type=range] { width: 100%; margin: 10px 0; }
+
+        /* GRID DE GALERÍA */
+        .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 10px; }
+        .gallery-item { background: #222; padding: 10px; border-radius: 8px; text-align: center; position: relative; border: 1px solid #444; }
+        .gallery-item img { width: 70px; height: 70px; object-fit: cover; border-radius: 50%; border: 2px solid var(--primary); }
+        .gallery-actions { display: flex; justify-content: space-between; margin-top: 5px; }
+
+        /* JUEGO */
+        #game-screen { background: black; }
+        #game-bg { position: absolute; width: 100%; height: 100%; object-fit: cover; transition: opacity 1s; z-index: 0; }
+        #gif-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none; mix-blend-mode: screen; opacity: 0.8; }
+
+        #game-container { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            display: flex; flex-direction: row; align-items: flex-end;
+            padding: 20px; box-sizing: border-box; z-index: 2;
+        }
+
+        .sprite-area { flex: 1; height: 100%; position: relative; display: flex; align-items: flex-end; justify-content: center; }
+        #game-sprite { height: 95%; filter: drop-shadow(0 0 10px rgba(0,0,0,0.5)); transition: 0.5s; z-index: 10; }
+        #game-sec-sprite { height: 85%; filter: drop-shadow(0 0 10px rgba(0,0,0,0.8)); transition: 0.5s; z-index: 5; opacity: 0.9; transform: translateX(50px); }
+
+        .ui-area { flex: 1; max-width: 50%; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; padding-bottom: 20px; }
+        .dialogue-box { 
+            background: rgba(0, 0, 0, 0.9); border: 2px solid var(--secondary); 
+            border-radius: 15px; padding: 20px; position: relative; min-height: 150px;
+        }
+        
+        #speaker-name { color: var(--secondary); font-size: calc(var(--text-size) * 1.2); font-weight: bold; margin-bottom: 10px; text-transform: uppercase; }
+        #dialogue-text { font-size: var(--text-size); line-height: 1.5; color: #eee; }
+        #next-arrow { position: absolute; bottom: 10px; right: 20px; font-size: 2rem; color: var(--primary); animation: bounce 1s infinite; cursor: pointer; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(5px); } }
+
+        #options-container { display: flex; flex-direction: column; gap: 8px; margin-top: 15px; }
+        .option-btn { background: rgba(255,255,255,0.1); border: 1px solid var(--primary); padding: 12px; border-radius: 8px; cursor: pointer; transition: 0.2s; font-size: var(--text-size); }
+        .option-btn:hover { background: var(--primary); color: black; }
+
+        /* HUD & MENUS */
+        .hud { position: absolute; top: 0; left: 0; width: 100%; padding: 15px; display: flex; justify-content: space-between; z-index: 10; pointer-events: none; }
+        .hud > * { pointer-events: auto; }
+        .phone-btn { font-size: 2.5rem; cursor: pointer; filter: drop-shadow(0 0 5px white); transition: 0.2s; }
+        .phone-btn:hover { transform: rotate(15deg); }
+
+        #secret-menu {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 350px; max-height: 85vh; overflow-y: auto;
+            background: rgba(15, 15, 15, 0.98); border: 2px solid var(--secondary);
+            border-radius: 20px; padding: 20px; z-index: 100; text-align: center;
+            box-shadow: 0 0 40px var(--secondary);
+        }
+        
+        .list-chip { background: #333; padding: 5px 10px; border-radius: 15px; display: inline-flex; align-items: center; gap: 5px; margin: 2px; font-size: 0.8rem; border: 1px solid #555; }
+
+        #loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 2000; display: flex; justify-content: center; align-items: center; color: var(--primary); font-size: 1.5rem; }
+        
+        /* LISTA SAVES */
+        .save-slot { background: #222; border: 1px solid var(--secondary); padding: 15px; margin: 10px 0; border-radius: 8px; display: flex; flex-direction: column; gap: 10px; }
+        .save-slot-header { display: flex; justify-content: space-between; align-items: center; color: white; }
+        .save-slot-actions { display: flex; gap: 5px; }
+        .save-slot small { color: #aaa; }
+
+        /* PANTALLA HISTORIAL */
+        #history-content { max-width: 800px; margin: 0 auto; width: 100%; padding: 20px; box-sizing: border-box; }
+        .hist-entry { margin-bottom: 20px; padding: 15px; border-radius: 10px; }
+        .hist-user { background: rgba(255, 126, 179, 0.1); border-left: 4px solid var(--primary); text-align: right; }
+        .hist-narrator { background: #222; color: #ccc; font-style: italic; border-left: 4px solid #555; }
+        .hist-char { background: rgba(122, 252, 255, 0.1); border-left: 4px solid var(--secondary); }
+        .hist-label { font-size: 0.8rem; font-weight: bold; opacity: 0.7; margin-bottom: 5px; display: block; text-transform: uppercase; }
+
+    </style>
+</head>
+<body>
+
+    <div id="loader" class="hidden">Pensando...</div>
+
+    <div id="login-screen" class="screen" style="justify-content:center; align-items:center; background: radial-gradient(#2d1b2d, #000);">
+        <div class="input-group" style="text-align:center; width:300px; border: 2px solid var(--primary); box-shadow: 0 0 20px rgba(255,126,179,0.3);">
+            <h2 style="color:var(--primary); letter-spacing:3px; margin-bottom:20px;">AI VISUAL NOVEL</h2>
+            
+            <input type="text" id="username-input" placeholder="Nombre de Usuario">
+            <input type="password" id="password-input" placeholder="Contraseña">
+            
+            <button class="btn" style="width:100%; margin-top:20px;" onclick="initApp()">Entrar / Crear Cuenta</button>
+            <p style="font-size:0.8rem; color:#aaa; margin-top:10px;">*Si el usuario no existe, se creará uno nuevo.</p>
+        </div>
+    </div>
+
+    <div id="menu-screen" class="screen hidden" style="align-items:center; justify-content:center; background: #000;">
+        <h1 style="color:var(--primary); font-size:3rem; text-shadow:0 0 20px var(--primary);">PLATINUM VN</h1>
+        <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:15px; max-width: 600px;">
+            <button class="btn" onclick="navTo('api-screen')">⚙️ API & Prompt</button>
+            <button class="btn" onclick="navTo('avatar-screen')">👤 Galería Avatares</button>
+            <button class="btn" onclick="navTo('bot-screen')">🤖 Galería Personajes</button>
+            <button class="btn" onclick="navTo('setup-screen')">💖 Nueva Cita</button>
+            <button class="btn" onclick="openListSaves()">📂 Cargar Partida</button>
+            <button class="btn btn-sec" onclick="logout()">🔒 Cerrar Sesión</button>
+        </div>
+    </div>
+
+    <div id="api-screen" class="screen hidden">
+        <div class="input-group" style="max-width:600px; margin: 20px auto;">
+            <h2>Configuración API</h2>
+            <input type="text" id="api-url" placeholder="URL Proxy (ej: https://api.openai.com/v1)">
+            <input type="password" id="api-key" placeholder="API Key">
+            <input type="text" id="api-model" value="gpt-4o-mini" placeholder="Modelo">
+            <label style="color:var(--secondary); margin-top:10px; display:block;">Prompt Global (Reglas de estilo)</label>
+            <textarea id="api-prompt" placeholder="Ej: Escribe como una novela romántica victoriana."></textarea>
+            <button class="btn" onclick="saveApi()">Guardar</button>
+            <button class="btn btn-sec" onclick="navTo('menu-screen')">Volver</button>
+        </div>
+    </div>
+
+    <div id="avatar-screen" class="screen hidden">
+        <div class="input-group" style="max-width:600px; margin: 20px auto;">
+            <h2 id="av-title">Crear Avatar</h2>
+            <input type="hidden" id="av-edit-id"> 
+            <input type="text" id="av-name" placeholder="Nombre">
+            <textarea id="av-desc" placeholder="Descripción"></textarea>
+            <label>Subir Foto</label>
+            <input type="file" id="av-file" accept="image/*">
+            <button class="btn" id="av-save-btn" onclick="saveAvatar()">Guardar Avatar</button>
+            <button class="btn btn-sec" onclick="resetAvatarForm()">Cancelar / Nuevo</button>
+            
+            <hr style="border-color:#444; margin: 20px 0;">
+            <h3>👤 Mis Avatares</h3>
+            <div id="avatar-gallery" class="gallery-grid"></div>
+            <button class="btn btn-sec" style="margin-top:20px;" onclick="navTo('menu-screen')">Volver al Menú</button>
+        </div>
+    </div>
+
+    <div id="bot-screen" class="screen hidden">
+        <div class="input-group" style="max-width:700px; margin: 20px auto;">
+            <h2 id="bot-title">Crear Personaje</h2>
+            <input type="hidden" id="bot-edit-id">
+            
+            <input type="text" id="bot-name" placeholder="Nombre Principal">
+            <textarea id="bot-desc" placeholder="Personalidad y detalles..."></textarea>
+            
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+                <div style="flex:1; background:#222; padding:10px; border-radius:5px;">
+                    <h3 style="color:var(--primary); margin:0 0 5px 0;">Sprites (Emociones)</h3>
+                    <input type="file" id="sprite-file" accept="image/*">
+                    <input type="text" id="sprite-tag" placeholder="Emoción (ej: feliz)">
+                    <button class="btn btn-sm" onclick="addTempSprite(false)">+ Añadir</button>
+                    <div id="temp-sprite-list" style="margin-top:5px;"></div>
+                </div>
+                
+                <div style="flex:1; background:#1a1a1a; padding:10px; border-radius:5px; border:1px dashed #555;">
+                    <h3 style="color:var(--secondary); margin:0 0 5px 0;">Sprites Secundarios</h3>
+                    <p style="font-size:0.7rem; color:#aaa; margin:0;">Otros personajes que aparecen.</p>
+                    <input type="file" id="sec-sprite-file" accept="image/*">
+                    <input type="text" id="sec-sprite-tag" placeholder="Tag (ej: hermana)">
+                    <button class="btn btn-sm" onclick="addTempSprite(true)">+ Añadir Extra</button>
+                    <div id="temp-sec-sprite-list" style="margin-top:5px;"></div>
+                </div>
+            </div>
+
+            <button class="btn" id="bot-save-btn" style="width:100%; margin-top:15px;" onclick="saveBot()">GUARDAR PERSONAJE</button>
+            <button class="btn btn-sec" onclick="resetBotForm()">Cancelar / Nuevo</button>
+
+            <hr style="border-color:#444; margin: 20px 0;">
+            <h3>🤖 Galería de Personajes</h3>
+            <div id="bot-gallery" class="gallery-grid"></div>
+            
+            <button class="btn btn-sec" style="margin-top:20px;" onclick="navTo('menu-screen')">Volver al Menú</button>
+        </div>
+    </div>
+
+    <div id="setup-screen" class="screen hidden">
+        <div class="input-group" style="max-width:600px; margin: 20px auto;">
+            <h2>Preparar Cita</h2>
+            <input type="text" id="scene-place" placeholder="Lugar (ej: Escuela)">
+            <textarea id="scene-theme" placeholder="Contexto Inicial..."></textarea>
+            
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1">
+                    <label>Personaje</label> <select id="sel-bot"></select>
+                </div>
+                <div style="flex:1">
+                    <label>Tu Avatar</label> <select id="sel-av"></select>
+                </div>
+            </div>
+
+            <div style="background:#222; padding:10px; border-radius:5px; margin-top:10px;">
+                <h3 style="color:orange; margin:0 0 5px 0;">🖼️ Fondos Dinámicos</h3>
+                <input type="file" id="bg-file" accept="image/*">
+                <input type="text" id="bg-tag" placeholder="Tag del lugar (ej: parque, noche)">
+                <button class="btn btn-sm" onclick="addTempBg()">+ Añadir Fondo</button>
+                <div id="temp-bg-list" style="margin-top:5px;"></div>
+            </div>
+
+            <button class="btn" onclick="startGame()">COMENZAR HISTORIA</button>
+            <button class="btn btn-sec" onclick="navTo('menu-screen')">Volver</button>
+        </div>
+    </div>
+
+    <div id="load-screen" class="screen hidden">
+        <div class="input-group" style="max-width:600px; margin: 20px auto;">
+            <h2>📂 Partidas Guardadas</h2>
+            <div id="saves-list-container"></div>
+            <button class="btn btn-sec" style="width:100%" onclick="navTo('menu-screen')">Volver</button>
+        </div>
+    </div>
+
+    <div id="history-screen" class="screen hidden" style="background: #111;">
+        <div style="position: sticky; top:0; background:rgba(0,0,0,0.9); padding:10px; border-bottom:1px solid #333; z-index:99; display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin:0; color:var(--primary);">📖 Archivo de Lectura</h3>
+            <button class="btn btn-sm btn-sec" onclick="navTo('load-screen')">Cerrar</button>
+        </div>
+        <div id="history-content">
+            </div>
+    </div>
+
+    <div id="game-screen" class="screen hidden">
+        <img id="game-bg" src="">
+        <img id="gif-layer" class="hidden">
+        
+        <div class="hud">
+            <button class="btn btn-sm" onclick="quitGame()">🏠 Salir</button>
+            <div style="color:#ff4d6d; font-weight:bold; font-size:1.5rem; text-shadow:0 0 10px red;" id="affinity-display">50% ❤️</div>
+            <div class="phone-btn" onclick="toggleSecretMenu()">📱</div>
+        </div>
+
+        <div id="game-container">
+            <div class="sprite-area">
+                <img id="game-sec-sprite" class="hidden" src="">
+                <img id="game-sprite" src="">
+            </div>
+            
+            <div class="ui-area">
+                <div class="dialogue-box">
+                    <div id="speaker-name">Narrador</div>
+                    <div id="dialogue-text">...</div>
+                    <div id="next-arrow" onclick="advanceDialogue()">➡️</div>
+                    <div id="options-container" class="hidden"></div>
+                </div>
+                <div style="display:flex; gap:5px; margin-top:5px;">
+                    <input type="text" id="custom-input" placeholder="Hacer algo...">
+                    <button class="btn" onclick="sendCustom()">Enviar</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="secret-menu" class="hidden">
+            <h3 style="color:var(--secondary);">📱 Smartphone</h3>
+            
+            <div style="background:#111; padding:10px; border-radius:10px; margin-bottom:10px; border:1px solid #444;">
+                <h4 style="margin:5px 0; color:#0f0;">💾 Guardar</h4>
+                <input type="text" id="save-name-input" placeholder="Nombre partida...">
+                <button class="btn btn-sm" style="width:100%" onclick="saveGameManual()">Guardar</button>
+            </div>
+            
+            <div style="background:#222; padding:10px; border-radius:10px; margin-bottom:10px;">
+                <h4 style="margin:5px 0;">🔠 Tamaño Texto</h4>
+                <input type="range" min="12" max="32" value="19" oninput="changeFontSize(this.value)">
+            </div>
+
+            <div style="background:#222; padding:10px; border-radius:10px;">
+                <h4>🎵 Música & FX</h4>
+                <div id="playlist-container" style="max-height:80px; overflow-y:auto;"></div>
+                <label class="btn btn-sm" style="display:block; margin-top:5px;">📂 + Audio <input type="file" class="hidden" accept="audio/*" onchange="addAudio(this)"></label>
+                <div style="margin-top:5px;">
+                    <button class="btn btn-sm" onclick="stopAudio()">⏹</button>
+                    <label><input type="checkbox" id="loop-check"> Loop</label>
+                </div>
+            </div>
+
+            <div style="background:#222; padding:10px; border-radius:10px; margin-top:10px;">
+                <h4>🎞️ GIF Overlay</h4>
+                <label class="btn btn-sm" style="display:block;">📂 + GIF <input type="file" class="hidden" accept="image/gif" onchange="setGif(this)"></label>
+                <button class="btn btn-sm btn-sec" onclick="toggleGif(false)">Apagar</button>
+                <button class="btn btn-sm" onclick="toggleGif(true)">Encender</button>
+            </div>
+
+            <button class="btn btn-sec" style="width:100%; margin-top:10px;" onclick="toggleSecretMenu()">Cerrar</button>
+        </div>
+    </div>
+
+    <audio id="bgm-player"></audio>
+
+    <script>
+        // --- BASE DE DATOS ---
+        const DB_NAME = 'VN_Platinum_DB';
+        const DB_VERSION = 4; 
+        let db, currentUser = null;
+        
+        let tempSprites = [], tempSecSprites = [], tempBgs = [];
+        let editingBotId = null, editingAvId = null;
+        let currentGame = null, currentTurnData = null, dialoguePhase = 0;
+
+        async function initDB() {
+            return new Promise((resolve) => {
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = (e) => {
+                    db = e.target.result;
+                    if(!db.objectStoreNames.contains('users')) db.createObjectStore('users', { keyPath: 'username' });
+                    if(!db.objectStoreNames.contains('assets')) db.createObjectStore('assets', { keyPath: 'id' });
+                    if(!db.objectStoreNames.contains('game_saves')) {
+                        const store = db.createObjectStore('game_saves', { keyPath: 'id' });
+                        store.createIndex('user', 'username', { unique: false });
+                    }
+                };
+                req.onsuccess = (e) => { db = e.target.result; resolve(); };
+            });
+        }
+
+        async function saveAsset(file) {
+            if(!file) return null;
+            return new Promise(resolve => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const id = Date.now() + Math.random().toString();
+                    const tx = db.transaction('assets', 'readwrite');
+                    tx.objectStore('assets').put({ id, data: e.target.result });
+                    tx.oncomplete = () => resolve(id);
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        async function getAsset(id) {
+            if(!id) return null;
+            return new Promise(resolve => {
+                const tx = db.transaction('assets', 'readonly');
+                const req = tx.objectStore('assets').get(id);
+                req.onsuccess = () => resolve(req.result ? req.result.data : null);
+            });
+        }
+
+        async function saveUser() {
+            const tx = db.transaction('users', 'readwrite');
+            tx.objectStore('users').put(currentUser);
+            return new Promise(r => tx.oncomplete = r);
+        }
+
+        // --- SISTEMA DE LOGIN SEGURO ---
+        async function initApp() {
+            const user = document.getElementById('username-input').value.trim();
+            const pass = document.getElementById('password-input').value.trim();
+            
+            if(!user || !pass) return alert("Usuario y contraseña obligatorios");
+            
+            await initDB();
+            
+            const tx = db.transaction('users', 'readwrite'); // Readwrite por si hay que registrar
+            const store = tx.objectStore('users');
+            const req = store.get(user);
+
+            req.onsuccess = async () => {
+                if(req.result) {
+                    // El usuario existe: Verificar contraseña
+                    // (Soporte legacy: si no tiene pass guardada, dejar pasar y asignarla)
+                    if(req.result.password && req.result.password !== pass) {
+                        alert("⚠️ Contraseña incorrecta.");
+                    } else {
+                        currentUser = req.result;
+                        // Si era un usuario viejo sin pass, se la asignamos ahora
+                        if(!currentUser.password) { currentUser.password = pass; await saveUser(); }
+                        navTo('menu-screen');
+                    }
+                } else {
+                    // El usuario NO existe: Registrar
+                    if(confirm("Usuario no encontrado. ¿Crear cuenta nueva con esta contraseña?")) {
+                        currentUser = { 
+                            username: user, 
+                            password: pass, // Guardamos password
+                            avatars: [], bots: [], api: {}, audioLibrary: [] 
+                        };
+                        store.put(currentUser); // Guardar en DB
+                        navTo('menu-screen');
+                    }
+                }
+            };
+        }
+
+        function logout() {
+            currentUser = null;
+            document.getElementById('password-input').value = "";
+            navTo('login-screen');
+        }
+
+        function navTo(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+            if(id === 'avatar-screen') { resetAvatarForm(); renderAvatarList(); }
+            if(id === 'bot-screen') { resetBotForm(); renderBotList(); }
+            if(id === 'setup-screen') { refreshSelects(); tempBgs = []; renderTempBgs(); }
+            if(id === 'api-screen') loadApiSettings();
+        }
+
+        function changeFontSize(val) { document.documentElement.style.setProperty('--text-size', val + 'px'); }
+
+        // --- AVATAR LOGIC ---
+        function resetAvatarForm() {
+            document.getElementById('av-title').innerText = "Crear Avatar";
+            document.getElementById('av-save-btn').innerText = "Guardar Avatar";
+            document.getElementById('av-edit-id').value = "";
+            document.getElementById('av-name').value = "";
+            document.getElementById('av-desc').value = "";
+            document.getElementById('av-file').value = "";
+            editingAvId = null;
+        }
+
+        async function saveAvatar() {
+            const name = document.getElementById('av-name').value;
+            const desc = document.getElementById('av-desc').value;
+            const file = document.getElementById('av-file').files[0];
+            let imgId = null;
+            if(file) imgId = await saveAsset(file);
+
+            if(editingAvId) {
+                const av = currentUser.avatars.find(a => a.id == editingAvId);
+                av.name = name;
+                av.desc = desc;
+                if(imgId) av.imgId = imgId;
+                alert("Avatar actualizado");
+            } else {
+                if(!file) return alert("Sube una foto");
+                currentUser.avatars.push({ id: Date.now(), name, desc, imgId });
+            }
+            await saveUser();
+            resetAvatarForm();
+            renderAvatarList();
+        }
+
+        async function renderAvatarList() {
+            const div = document.getElementById('avatar-gallery');
+            div.innerHTML = '';
+            for(let av of currentUser.avatars) {
+                const src = await getAsset(av.imgId);
+                div.innerHTML += `
+                    <div class="gallery-item">
+                        <img src="${src}">
+                        <div style="font-weight:bold; font-size:0.9rem;">${av.name}</div>
+                        <div class="gallery-actions">
+                            <button class="btn btn-sm btn-edit" onclick="loadAvatarToEdit(${av.id})">✏️</button>
+                        </div>
+                    </div>`;
+            }
+        }
+
+        function loadAvatarToEdit(id) {
+            const av = currentUser.avatars.find(a => a.id == id);
+            editingAvId = id;
+            document.getElementById('av-title').innerText = "Editar Avatar";
+            document.getElementById('av-save-btn').innerText = "Actualizar Avatar";
+            document.getElementById('av-name').value = av.name;
+            document.getElementById('av-desc').value = av.desc;
+        }
+
+        // --- BOT LOGIC ---
+        function resetBotForm() {
+            editingBotId = null;
+            document.getElementById('bot-title').innerText = "Crear Personaje";
+            document.getElementById('bot-save-btn').innerText = "GUARDAR PERSONAJE";
+            document.getElementById('bot-name').value = "";
+            document.getElementById('bot-desc').value = "";
+            tempSprites = [];
+            tempSecSprites = [];
+            renderTempSprites();
+        }
+
+        async function saveBot() {
+            const name = document.getElementById('bot-name').value;
+            const desc = document.getElementById('bot-desc').value;
+            if(!name) return alert("Falta nombre");
+            if(tempSprites.length === 0) return alert("Falta sprite principal");
+
+            const processSprites = async (list) => {
+                const res = [];
+                for(let s of list) {
+                    let id = s.imgId;
+                    if(s.file) id = await saveAsset(s.file);
+                    res.push({ tag: s.tag, imgId: id });
+                }
+                return res;
+            };
+
+            const finalSprites = await processSprites(tempSprites);
+            const finalSec = await processSprites(tempSecSprites);
+
+            if(editingBotId) {
+                const bot = currentUser.bots.find(b => b.id == editingBotId);
+                bot.name = name;
+                bot.desc = desc;
+                bot.sprites = finalSprites;
+                bot.secondarySprites = finalSec;
+                alert("Personaje Actualizado");
+            } else {
+                currentUser.bots.push({ id: Date.now(), name, desc, sprites: finalSprites, secondarySprites: finalSec });
+                alert("Personaje Creado");
+            }
+
+            await saveUser();
+            resetBotForm();
+            renderBotList();
+        }
+
+        async function renderBotList() {
+            const div = document.getElementById('bot-gallery');
+            div.innerHTML = '';
+            for(let b of currentUser.bots) {
+                const main = b.sprites[0] ? await getAsset(b.sprites[0].imgId) : '';
+                div.innerHTML += `
+                    <div class="gallery-item">
+                        <img src="${main}">
+                        <div style="font-size:0.9rem;">${b.name}</div>
+                        <div class="gallery-actions">
+                            <button class="btn btn-sm btn-edit" onclick="loadBotToEdit(${b.id})">✏️ Editar</button>
+                        </div>
+                    </div>`;
+            }
+        }
+
+        async function loadBotToEdit(id) {
+            const bot = currentUser.bots.find(b => b.id == id);
+            editingBotId = id;
+            document.getElementById('bot-title').innerText = "Editar: " + bot.name;
+            document.getElementById('bot-save-btn').innerText = "ACTUALIZAR DATOS";
+            document.getElementById('bot-name').value = bot.name;
+            document.getElementById('bot-desc').value = bot.desc;
+            
+            tempSprites = [];
+            for(let s of bot.sprites) {
+                const src = await getAsset(s.imgId);
+                tempSprites.push({ tag: s.tag, imgId: s.imgId, preview: src });
+            }
+            tempSecSprites = [];
+            if(bot.secondarySprites) {
+                for(let s of bot.secondarySprites) {
+                    const src = await getAsset(s.imgId);
+                    tempSecSprites.push({ tag: s.tag, imgId: s.imgId, preview: src });
+                }
+            }
+            renderTempSprites();
+            document.getElementById('bot-screen').scrollTop = 0;
+        }
+
+        function addTempSprite(isSec) {
+            const fid = isSec ? 'sec-sprite-file' : 'sprite-file';
+            const tid = isSec ? 'sec-sprite-tag' : 'sprite-tag';
+            const file = document.getElementById(fid).files[0];
+            const tag = document.getElementById(tid).value;
+            if(!file || !tag) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const obj = { file, tag, preview: e.target.result };
+                if(isSec) tempSecSprites.push(obj); else tempSprites.push(obj);
+                renderTempSprites();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function renderTempSprites() {
+            const r = (list, id) => {
+                const c = document.getElementById(id);
+                c.innerHTML = list.map((s, i) => `
+                    <div class="list-chip">
+                        <img src="${s.preview}" style="width:20px;height:20px;border-radius:50%"> ${s.tag} 
+                        <span style="cursor:pointer;color:red;margin-left:5px" onclick="removeSprite(${i}, '${id}')">×</span>
+                    </div>`).join('');
+            };
+            r(tempSprites, 'temp-sprite-list');
+            r(tempSecSprites, 'temp-sec-sprite-list');
+        }
+
+        function removeSprite(idx, listId) {
+            if(listId === 'temp-sprite-list') tempSprites.splice(idx, 1);
+            else tempSecSprites.splice(idx, 1);
+            renderTempSprites();
+        }
+
+        function addTempBg() {
+            const file = document.getElementById('bg-file').files[0];
+            const tag = document.getElementById('bg-tag').value;
+            if(!file || !tag) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                tempBgs.push({ file, tag, preview: e.target.result });
+                renderTempBgs();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function renderTempBgs() {
+            document.getElementById('temp-bg-list').innerHTML = tempBgs.map(b => 
+                `<div class="list-chip">${b.tag}</div>`
+            ).join('');
+        }
+
+        async function refreshSelects() {
+            const b = document.getElementById('sel-bot');
+            const a = document.getElementById('sel-av');
+            b.innerHTML = currentUser.bots.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+            a.innerHTML = currentUser.avatars.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+        }
+
+        // --- GAME ENGINE ---
+        async function startGame() {
+            const botId = document.getElementById('sel-bot').value;
+            const avId = document.getElementById('sel-av').value;
+            if(tempBgs.length === 0) return alert("Añade al menos 1 fondo");
+
+            const finalBgs = [];
+            for(let bg of tempBgs) {
+                const id = await saveAsset(bg.file);
+                finalBgs.push({ tag: bg.tag, imgId: id });
+            }
+
+            currentGame = {
+                botId: parseInt(botId),
+                avId: parseInt(avId),
+                backgrounds: finalBgs,
+                place: document.getElementById('scene-place').value,
+                theme: document.getElementById('scene-theme').value,
+                history: [],
+                stats: { affinity: 50 },
+                currentBgTag: finalBgs[0].tag
+            };
+
+            await launchGameUI();
+            runAiTurn("START_SCENE");
+        }
+
+        async function launchGameUI() {
+            navTo('game-screen');
+            const bot = currentUser.bots.find(b => b.id == currentGame.botId);
+            const bgObj = currentGame.backgrounds.find(b => b.tag == currentGame.currentBgTag) || currentGame.backgrounds[0];
+            document.getElementById('game-bg').src = await getAsset(bgObj.imgId);
+            if(bot.sprites[0]) document.getElementById('game-sprite').src = await getAsset(bot.sprites[0].imgId);
+            document.getElementById('game-sec-sprite').classList.add('hidden');
+            renderPlaylist();
+        }
+
+        async function runAiTurn(input) {
+            document.getElementById('loader').classList.remove('hidden');
+            
+            const bot = currentUser.bots.find(b => b.id == currentGame.botId);
+            const av = currentUser.avatars.find(a => a.id == currentGame.avId);
+            const bgTags = currentGame.backgrounds.map(b => b.tag).join(', ');
+            const secTags = bot.secondarySprites ? bot.secondarySprites.map(s=>s.tag).join(', ') : "none";
+            
+            const sysPrompt = `
+            ${currentUser.api.globalPrompt || ''}
+            Roleplay JSON. 
+            Char: ${bot.name} (${bot.desc}). User: ${av.name}.
+            Loc: ${currentGame.place}. Context: ${currentGame.theme}.
+            Available BG Tags: [${bgTags}]. 
+            Emotions: ${bot.sprites.map(s=>s.tag).join(',')}.
+            Secondary: [${secTags}].
+            
+            INSTRUCTIONS:
+            - If scene changes location drastically, change 'scene_bg' to one of the available tags.
+            - OUTPUT: {"narrator": "...", "char_msg": "...", "emotion": "tag", "sec_char": "tag_or_null", "scene_bg": "tag_or_null", "affinity": 0, "options": ["A","B"]}
+            `;
+
+            try {
+                const res = await fetch(currentUser.api.url + '/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentUser.api.key}` },
+                    body: JSON.stringify({
+                        model: currentUser.api.model,
+                        messages: [{role:"system", content:sysPrompt}, ...currentGame.history.slice(-8), {role:"user", content:input}],
+                        temperature: 0.7
+                    })
+                });
+                
+                const data = await res.json();
+                let txt = data.choices[0].message.content.replace(/```json|```/g, '').trim();
+                currentTurnData = JSON.parse(txt);
+                
+                if(input !== "START_SCENE") currentGame.history.push({role:"user", content:input});
+                currentGame.history.push({role:"assistant", content:txt});
+
+                currentGame.stats.affinity += (currentTurnData.affinity || 0);
+                document.getElementById('affinity-display').innerText = currentGame.stats.affinity + "% ❤️";
+                
+                if(currentTurnData.scene_bg) {
+                    const newBg = currentGame.backgrounds.find(b => b.tag == currentTurnData.scene_bg);
+                    if(newBg) {
+                        currentGame.currentBgTag = newBg.tag;
+                        document.getElementById('game-bg').src = await getAsset(newBg.imgId);
+                    }
+                }
+
+                dialoguePhase = 0;
+                updateUI();
+
+            } catch(e) { alert("Error API: " + e); }
+            document.getElementById('loader').classList.add('hidden');
+        }
+
+        async function updateUI() {
+            const bot = currentUser.bots.find(b => b.id == currentGame.botId);
+            const nameEl = document.getElementById('speaker-name');
+            const txtEl = document.getElementById('dialogue-text');
+            const arrow = document.getElementById('next-arrow');
+            const opts = document.getElementById('options-container');
+
+            const secImg = document.getElementById('game-sec-sprite');
+            if(currentTurnData.sec_char && bot.secondarySprites) {
+                const s = bot.secondarySprites.find(x => x.tag == currentTurnData.sec_char);
+                if(s) { secImg.src = await getAsset(s.imgId); secImg.classList.remove('hidden'); }
+            } else { secImg.classList.add('hidden'); }
+
+            if(dialoguePhase === 0) {
+                nameEl.style.display = 'none';
+                txtEl.innerText = currentTurnData.narrator;
+                arrow.classList.remove('hidden');
+                opts.classList.add('hidden');
+                document.getElementById('game-sprite').style.opacity = "0.6";
+            } else {
+                nameEl.style.display = 'block';
+                nameEl.innerText = bot.name;
+                txtEl.innerText = currentTurnData.char_msg;
+                arrow.classList.add('hidden');
+                opts.classList.remove('hidden');
+                document.getElementById('game-sprite').style.opacity = "1";
+                
+                const emo = bot.sprites.find(s => s.tag == currentTurnData.emotion) || bot.sprites[0];
+                if(emo) document.getElementById('game-sprite').src = await getAsset(emo.imgId);
+
+                opts.innerHTML = currentTurnData.options.map(o => 
+                    `<div class="option-btn" onclick="runAiTurn('${o}')">${o}</div>`
+                ).join('');
+            }
+        }
+
+        function advanceDialogue() { if(dialoguePhase === 0) { dialoguePhase = 1; updateUI(); } }
+        function sendCustom() { const v = document.getElementById('custom-input').value; if(v){ runAiTurn(v); document.getElementById('custom-input').value=''; } }
+
+        // --- SISTEMA DE GUARDADO ---
+        async function saveGameManual() {
+            const name = document.getElementById('save-name-input').value;
+            if(!name) return alert("Pon nombre");
+            const save = { id: Date.now(), username: currentUser.username, saveName: name, gameData: currentGame, date: new Date().toLocaleString() };
+            const tx = db.transaction('game_saves', 'readwrite');
+            tx.objectStore('game_saves').put(save);
+            tx.oncomplete = () => { alert("Guardado"); toggleSecretMenu(); };
+        }
+
+        function openListSaves() {
+            const div = document.getElementById('saves-list-container');
+            div.innerHTML = 'Cargando...';
+            navTo('load-screen');
+            const tx = db.transaction('game_saves', 'readonly');
+            const req = tx.objectStore('game_saves').index('user').getAll(currentUser.username);
+            req.onsuccess = () => {
+                const list = req.result.sort((a,b) => b.id - a.id);
+                if(!list.length) div.innerHTML = "No hay guardados.";
+                else {
+                    div.innerHTML = "";
+                    list.forEach(s => {
+                        const el = document.createElement('div');
+                        el.className = 'save-slot';
+                        el.innerHTML = `
+                            <div class="save-slot-header">
+                                <div><b>${s.saveName}</b><br><small>${s.date}</small></div>
+                            </div>
+                            <div class="save-slot-actions">
+                                <button class="btn btn-sm" style="flex:1" id="load-btn-${s.id}">▶ Cargar</button>
+                                <button class="btn btn-sm btn-hist" style="flex:1" id="hist-btn-${s.id}">📖 Leer Historial</button>
+                            </div>
+                        `;
+                        div.appendChild(el);
+                        document.getElementById(`load-btn-${s.id}`).onclick = () => loadSave(s);
+                        document.getElementById(`hist-btn-${s.id}`).onclick = () => openHistory(s);
+                    });
+                }
+            };
+        }
+
+        // --- LÓGICA DE HISTORIAL ---
+        function openHistory(saveObj) {
+            const contentDiv = document.getElementById('history-content');
+            contentDiv.innerHTML = "";
+            const botName = currentUser.bots.find(b => b.id == saveObj.gameData.botId)?.name || "Personaje";
+            
+            saveObj.gameData.history.forEach(msg => {
+                if(msg.role === 'system') return; 
+
+                const entry = document.createElement('div');
+                entry.className = 'hist-entry';
+
+                if(msg.role === 'user') {
+                    entry.classList.add('hist-user');
+                    entry.innerHTML = `<span class="hist-label">Tú</span>${msg.content}`;
+                    contentDiv.appendChild(entry);
+                } else if(msg.role === 'assistant') {
+                    try {
+                        const data = JSON.parse(msg.content);
+                        if(data.narrator) {
+                            const divN = document.createElement('div');
+                            divN.className = 'hist-entry hist-narrator';
+                            divN.innerHTML = `<span class="hist-label">Narrador</span>${data.narrator}`;
+                            contentDiv.appendChild(divN);
+                        }
+                        if(data.char_msg) {
+                            const divC = document.createElement('div');
+                            divC.className = 'hist-entry hist-char';
+                            divC.innerHTML = `<span class="hist-label">${botName} (${data.emotion || ''})</span>${data.char_msg}`;
+                            contentDiv.appendChild(divC);
+                        }
+                    } catch(e) {
+                        entry.innerHTML = msg.content;
+                        contentDiv.appendChild(entry);
+                    }
+                }
+            });
+            navTo('history-screen');
+        }
+
+        async function loadSave(saveObj) {
+            currentGame = saveObj.gameData;
+            const botExists = currentUser.bots.find(b => b.id == currentGame.botId);
+            if(!botExists) return alert("El personaje de esta partida fue borrado.");
+            await launchGameUI();
+            const lastMsg = JSON.parse(currentGame.history[currentGame.history.length-1].content);
+            currentTurnData = lastMsg;
+            dialoguePhase = 1;
+            updateUI();
+        }
+
+        // --- EXTRAS ---
+        async function addAudio(inp) {
+            const f = inp.files[0];
+            if(!f) return;
+            const id = await saveAsset(f);
+            currentUser.audioLibrary.push({ name: f.name, id });
+            await saveUser();
+            renderPlaylist();
+        }
+        function renderPlaylist() {
+            const d = document.getElementById('playlist-container');
+            d.innerHTML = currentUser.audioLibrary.map(t => 
+                `<div style="display:flex; justify-content:space-between; margin:5px 0; font-size:0.8rem; background:#333; padding:5px; border-radius:5px;">
+                    <span>🎵 ${t.name.slice(0,10)}...</span>
+                    <button class="btn btn-sm" onclick="playTrack('${t.id}')">▶</button>
+                </div>`
+            ).join('');
+        }
+        async function playTrack(id) { const s = await getAsset(id); const p = document.getElementById('bgm-player'); p.src=s; p.play(); }
+        function stopAudio() { const p = document.getElementById('bgm-player'); p.pause(); }
+        document.getElementById('loop-check').onchange = (e) => document.getElementById('bgm-player').loop = e.target.checked;
+        
+        function setGif(i) { if(i.files[0]) { document.getElementById('gif-layer').src = URL.createObjectURL(i.files[0]); toggleGif(true); } }
+        function toggleGif(b) { document.getElementById('gif-layer').classList.toggle('hidden', !b); }
+        function toggleSecretMenu() { document.getElementById('secret-menu').classList.toggle('hidden'); }
+        function loadApiSettings() { 
+            if(currentUser.api) {
+                document.getElementById('api-url').value = currentUser.api.url || '';
+                document.getElementById('api-key').value = currentUser.api.key || '';
+                document.getElementById('api-prompt').value = currentUser.api.globalPrompt || '';
+            }
+        }
+        async function saveApi() {
+            currentUser.api = {
+                url: document.getElementById('api-url').value,
+                key: document.getElementById('api-key').value,
+                model: document.getElementById('api-model').value,
+                globalPrompt: document.getElementById('api-prompt').value
+            };
+            await saveUser();
+            navTo('menu-screen');
+        }
+        function quitGame() { if(confirm("¿Salir?")) navTo('menu-screen'); }
+    </script>
+</body>
+</html>
